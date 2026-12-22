@@ -207,7 +207,7 @@ function getHostname(url) {
 function FilePreviewModal({ note, onClose }) {
   const [textBody, setTextBody] = useState(null);
   const previewType = isPreviewable(note);
-  const fileUrl = `/api/playlist-notes/${note.id}/file`;
+  const fileUrl = note.fileUrl || `/api/playlist-notes/${note.id}/file`;
 
   useEffect(() => {
     if (previewType !== 'text') return;
@@ -1177,8 +1177,10 @@ export function PlaylistPage({
                                 </button>
                               )}
                               <a
-                                href={`/api/playlist-notes/${n.id}/file?download=1`}
+                                href={n.fileUrl || `/api/playlist-notes/${n.id}/file?download=1`}
                                 download={n.fileName}
+                                target="_blank"
+                                rel="noreferrer"
                                 className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
                               >
                                 <Download className="h-3 w-3" />

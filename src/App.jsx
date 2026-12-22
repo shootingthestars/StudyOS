@@ -9,6 +9,8 @@ import {
   BookOpenCheck,
 } from 'lucide-react';
 import { api } from './lib/api.js';
+import { isSupabaseConfigured, supabase } from './lib/supabase.js';
+import { AuthGate } from './components/AuthGate.jsx';
 import { evaluateActiveReminders } from './lib/reminders.js';
 import {
   calcTimerElapsedSeconds,
@@ -100,6 +102,8 @@ export default function App() {
   const timerCallbacksRef = useRef({});
 
   const [loading, setLoading] = useState(true);
+  const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
+  const [session, setSession] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [now, setNow] = useState(() => new Date());
 
@@ -233,8 +237,29 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return undefined;
+    let active = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      setSession(data?.session || null);
+      setAuthReady(true);
+    });
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession || null);
+      setAuthReady(true);
+    });
+    return () => {
+      active = false;
+      subscription?.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isSupabaseConfigured && (!authReady || !session)) return;
     loadState();
-  }, [loadState]);
+  }, [authReady, session, loadState]);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -898,6 +923,53 @@ export default function App() {
     [courses, playlistCourseId]
   );
 
+  async function handleExportBackup() {
+    try {
+      const data = await api.exportBackup();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `studyos-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      pushToast('Backup JSON exported', 'success');
+    } catch (err) {
+      pushToast(err.message || 'Could not export backup', 'error');
+    }
+  }
+
+  async function handleSignOut() {
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    setShowSettings(false);
+    setSession(null);
+    setCourses([]);
+    setTasks([]);
+    setAcademicCourses([]);
+    setCalendarItems([]);
+    setInternship({ tasks: [], weeklyPlans: [] });
+    setPlanner({ pages: [], items: [] });
+    setTimeLogs([]);
+    setActiveTimer(null);
+  }
+
+  if (isSupabaseConfigured && !authReady) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-zinc-50 text-xs text-zinc-500 dark:bg-[#09090B] dark:text-zinc-400">
+        <Loader2 className="h-7 w-7 animate-spin text-red-600" />
+        <span>Checking session...</span>
+      </div>
+    );
+  }
+
+  if (isSupabaseConfigured && !session) {
+    return <AuthGate onAuthSuccess={(s) => setSession(s)} />;
+  }
+
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-zinc-950 dark:bg-[#09090B] dark:text-zinc-50">
       <HeaderBar
@@ -1215,10 +1287,14 @@ export default function App() {
         <SettingsModal
           profile={stats?.profile}
           theme={theme}
+          userEmail={session?.user?.email || null}
+          isCloud={isSupabaseConfigured}
           onToggleTheme={handleToggleTheme}
           onClose={() => setShowSettings(false)}
           onSaveSettings={handleUpdateProfile}
           onImportBackup={handleImportBackup}
+          onExportBackup={handleExportBackup}
+          onSignOut={isSupabaseConfigured ? handleSignOut : null}
         />
       )}
 

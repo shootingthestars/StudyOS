@@ -1,3 +1,6 @@
+import { isSupabaseConfigured } from './supabase.js';
+import { supabaseApi } from './supabaseApi.js';
+
 async function request(url, options = {}) {
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const headers = isFormData
@@ -15,7 +18,7 @@ async function request(url, options = {}) {
   return data;
 }
 
-export const api = {
+const localApi = {
   getState: () => request('/api/state'),
   importYouTube: (payload) =>
     request('/api/courses/import', { method: 'POST', body: JSON.stringify(payload) }),
@@ -218,4 +221,7 @@ export const api = {
     request('/api/profile', { method: 'PATCH', body: JSON.stringify(payload) }),
   importBackup: (payload) =>
     request('/api/backup/import', { method: 'POST', body: JSON.stringify(payload) }),
+  exportBackup: () => request('/api/backup/export'),
 };
+
+export const api = isSupabaseConfigured ? supabaseApi : localApi;
