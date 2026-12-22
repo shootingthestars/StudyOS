@@ -660,12 +660,14 @@ export const supabaseApi = {
 
     if (yt.kind === 'playlist') {
       const pl = yt.playlist;
+      const ytId = pl.youtubeId || pl.playlistId;
+      const plItems = pl.items || pl.videos || [];
       const { error } = await supabase.from('courses').insert({
         id: courseId,
         user_id: user.id,
         type: 'playlist',
-        youtube_id: pl.playlistId,
-        source_url: url,
+        youtube_id: ytId,
+        source_url: pl.sourceUrl || url,
         title: pl.title,
         channel: pl.channel || '',
         description: pl.description || '',
@@ -676,7 +678,7 @@ export const supabaseApi = {
       });
       checkErr(error);
 
-      const lecRows = (pl.videos || []).map((v, idx) => ({
+      const lecRows = plItems.map((v, idx) => ({
         id: uid(),
         user_id: user.id,
         course_id: courseId,
@@ -693,12 +695,13 @@ export const supabaseApi = {
       }
     } else {
       const v = yt.video;
+      const ytId = v.youtubeId || v.videoId;
       const { error } = await supabase.from('courses').insert({
         id: courseId,
         user_id: user.id,
         type: 'video',
-        youtube_id: v.videoId,
-        source_url: url,
+        youtube_id: ytId,
+        source_url: v.sourceUrl || url,
         title: v.title,
         channel: v.channel || '',
         description: v.description || '',
@@ -712,7 +715,7 @@ export const supabaseApi = {
         id: uid(),
         user_id: user.id,
         course_id: courseId,
-        video_id: v.videoId,
+        video_id: ytId,
         title: v.title,
         channel: v.channel || '',
         thumbnail_url: v.thumbnailUrl || '',
@@ -779,7 +782,7 @@ export const supabaseApi = {
     if (!existing || existing.type !== 'playlist') throw new Error('Playlist not found.');
     const yt = await fetchYouTube({ url: existing.sourceUrl, action: 'playlist' });
     const existingIds = new Set(existing.lectures.map((l) => l.videoId));
-    const missing = (yt.playlist?.videos || []).filter((v) => !existingIds.has(v.videoId));
+    const missing = (yt.playlist?.items || yt.playlist?.videos || []).filter((v) => !existingIds.has(v.videoId));
     if (missing.length > 0) {
       const startPos = existing.lectures.length;
       const rows = missing.map((v, i) => ({
@@ -805,11 +808,12 @@ export const supabaseApi = {
     if (!existing) throw new Error('Course not found.');
     const yt = await fetchYouTube({ url, action: 'video' });
     const v = yt.video;
+    const vid = v.youtubeId || v.videoId;
     const { error } = await supabase.from('lectures').insert({
       id: uid(),
       user_id: user.id,
       course_id: courseId,
-      video_id: v.videoId,
+      video_id: vid,
       title: v.title,
       channel: v.channel || existing.channel,
       thumbnail_url: v.thumbnailUrl || '',
