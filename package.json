@@ -1,0 +1,30 @@
+{
+  "name": "lecturequest",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Gamified YouTube Lecture & Playlist Tracker with embedded auto-syncing player and local SQLite persistence",
+  "scripts": {
+    "dev": "concurrently -k -n API,WEB -c cyan,green \"node --no-warnings server/index.js\" \"vite\"",
+    "dev:server": "node --no-warnings server/index.js",
+    "dev:client": "vite",
+    "build": "vite build",
+    "start": "node --no-warnings server/index.js"
+  },
+  "dependencies": {
+    "canvas-confetti": "^1.9.3",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "lucide-react": "^0.475.0",
+    "multer": "^2.5.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.9",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "tailwindcss": "^4.0.9",
+    "vite": "^6.2.0"
+  }
+}
