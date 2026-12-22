@@ -316,23 +316,62 @@ function extractPlaylistItemsFromNode(root, fallbackChannel) {
  */
 export async function fetchPlaylistMetadata(playlistId) {
   const playlistUrl = `https://www.youtube.com/playlist?list=${encodeURIComponent(playlistId)}`;
-  const res = await fetch(playlistUrl, { headers: DEFAULT_HEADERS });
-  if (!res.ok) {
-    throw new Error(`Could not reach YouTube playlist "${playlistId}" (HTTP ${res.status}).`);
+  let initialData = null;
+  let apiKey = null;
+  let clientVersion = '2.20250201.00.00';
+
+  // Primary: Direct YouTube Innertube browse API (reliable on datacenter IPs like Vercel)
+  try {
+    const browseRes = await fetch('https://www.youtube.com/youtubei/v1/browse?prettyPrint=false', {
+      method: 'POST',
+      headers: {
+        ...DEFAULT_HEADERS,
+        'Content-Type': 'application/json',
+        Origin: 'https://www.youtube.com',
+        Referer: playlistUrl,
+      },
+      body: JSON.stringify({
+        context: {
+          client: {
+            clientName: 'WEB',
+            clientVersion,
+            hl: 'en',
+            gl: 'US',
+          },
+        },
+        browseId: `VL${playlistId}`,
+      }),
+    });
+    if (browseRes.ok) {
+      const json = await browseRes.json();
+      if (json?.contents) {
+        initialData = json;
+      }
+    }
+  } catch {
+    // Fall back to HTML scrape below
   }
 
-  const html = await res.text();
-  const initialData = extractEmbeddedJson(html, [
-    /var\s+ytInitialData\s*=\s*\{/,
-    /ytInitialData\s*=\s*\{/,
-  ]);
+  // Fallback: Scrape playlist HTML page for ytInitialData
   if (!initialData) {
-    throw new Error('Could not parse playlist data from YouTube. Make sure the playlist is public or unlisted.');
-  }
+    const res = await fetch(playlistUrl, { headers: DEFAULT_HEADERS });
+    if (!res.ok) {
+      throw new Error(`Could not reach YouTube playlist "${playlistId}" (HTTP ${res.status}).`);
+    }
 
-  const apiKey = html.match(/"INNERTUBE_API_KEY":"([^"]+)"/)?.[1];
-  const clientVersion =
-    html.match(/"INNERTUBE_CLIENT_VERSION":"([^"]+)"/)?.[1] || '2.20261216.00.00';
+    const html = await res.text();
+    initialData = extractEmbeddedJson(html, [
+      /var\s+ytInitialData\s*=\s*\{/,
+      /ytInitialData\s*=\s*\{/,
+    ]);
+    if (!initialData) {
+      throw new Error('Could not parse playlist data from YouTube. Make sure the playlist is public or unlisted.');
+    }
+
+    apiKey = html.match(/"INNERTUBE_API_KEY":"([^"]+)"/)?.[1] || null;
+    clientVersion =
+      html.match(/"INNERTUBE_CLIENT_VERSION":"([^"]+)"/)?.[1] || clientVersion;
+  }
 
   const headerRenderer =
     initialData.header?.playlistHeaderRenderer ||
@@ -373,28 +412,31 @@ export async function fetchPlaylistMetadata(playlistId) {
 
   // Follow continuation pages for playlists > 100 videos
   let pages = 0;
-  while (continuationToken && apiKey && pages < 25) {
+  while (continuationToken && pages < 25) {
     pages++;
     try {
-      const cRes = await fetch(
-        `https://www.youtube.com/youtubei/v1/browse?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: 'POST',
-          headers: {
-            ...DEFAULT_HEADERS,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            context: {
-              client: {
-                clientName: 'WEB',
-                clientVersion,
-              },
+      const contUrl = apiKey
+        ? `https://www.youtube.com/youtubei/v1/browse?key=${encodeURIComponent(apiKey)}`
+        : 'https://www.youtube.com/youtubei/v1/browse?prettyPrint=false';
+      const cRes = await fetch(contUrl, {
+        method: 'POST',
+        headers: {
+          ...DEFAULT_HEADERS,
+          'Content-Type': 'application/json',
+          Origin: 'https://www.youtube.com',
+        },
+        body: JSON.stringify({
+          context: {
+            client: {
+              clientName: 'WEB',
+              clientVersion,
+              hl: 'en',
+              gl: 'US',
             },
-            continuation: continuationToken,
-          }),
-        }
-      );
+          },
+          continuation: continuationToken,
+        }),
+      });
       if (!cRes.ok) break;
       const cJson = await cRes.json();
       const next = extractPlaylistItemsFromNode(cJson.onResponseReceivedActions || cJson, channel);
